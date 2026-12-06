@@ -2,10 +2,22 @@
 const Parser = require('rss-parser');
 const { createClient } = require('@supabase/supabase-js');
 
-// Add more job sites here. Most WordPress job sites have a feed at /feed
+// Google News search feeds are always fresh. when:14d keeps only the last 2 weeks.
+const gnews = (q) =>
+  `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:14d')}&hl=en-IN&gl=IN&ceid=IN:en`;
+
+// Add more sources here. A job site feed is usually site.com/feed
 const SOURCES = [
-  { name: 'Govt Jobs Blog', url: 'https://govtjobsblog.in/feed' },
-  { name: 'Govt Jobs Diary', url: 'https://govtjobsdiary.com/feed' },
+  { name: 'News: engineering', google: true,
+    url: gnews('"engineer trainee" OR "junior engineer" OR "graduate engineer" recruitment 2026 notification') },
+  { name: 'News: graduate', google: true,
+    url: gnews('SSC OR UPSC OR IBPS OR RRB recruitment 2026 notification apply online graduate') },
+  { name: 'News: Odisha', google: true,
+    url: gnews('OSSC OR OPSC OR OSSSC OR OPTCL OR GRIDCO recruitment 2026 notification') },
+  { name: 'News: teaching/yoga', google: true,
+    url: gnews('"yoga teacher" OR "yoga instructor" OR "assistant professor" recruitment vacancy 2026') },
+  // job site feed to test (not verified, a failure here is harmless)
+  { name: 'FreeJobAlert', url: 'https://www.freejobalert.com/feed/' },
 ];
 
 const MAX_AGE_DAYS = 30; // ignore posts older than this
@@ -26,8 +38,9 @@ const RULES = {
   },
 };
 
-// jobs for 10th/12th pass only are noise for a graduate
-const EXCLUDE = /\b(10th|12th|8th|matric|ITI)\b/i;
+// 10th/12th-only jobs, and results/admit cards, are noise for a job alert
+const EXCLUDE =
+  /\b(10th|12th|8th|matric|ITI|result|admit card|answer key|cut[- ]?off|hall ticket|merit list|scorecard)\b/i;
 
 function classify(title) {
   if (EXCLUDE.test(title)) return null;
@@ -97,7 +110,8 @@ async function main() {
       const newest = feed.items.map((i) => i.isoDate || '').sort().pop() || 'unknown';
       for (const item of feed.items) {
         const url = item.link;
-        const title = (item.title || '').trim();
+        let title = (item.title || '').trim();
+        if (src.google) title = title.replace(/\s+-\s+[^-]+$/, ''); // drop " - Publisher"
         if (!url || !title) continue;
 
         const published = item.isoDate ? Date.parse(item.isoDate) : Date.now();
