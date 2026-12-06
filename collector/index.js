@@ -15,7 +15,7 @@ const SOURCES = [
   { name: 'News: Odisha', google: true,
     url: gnews('OSSC OR OPSC OR OSSSC OR OPTCL OR GRIDCO recruitment 2026 notification') },
   { name: 'News: teaching/yoga', google: true,
-    url: gnews('"yoga teacher" OR "yoga instructor" OR "assistant professor" recruitment vacancy 2026') },
+    url: gnews('yoga teacher OR "yoga instructor" OR "yoga trainer" OR "yoga therapist" recruitment vacancy 2026') },
   // job site feed to test (not verified, a failure here is harmless)
   { name: 'FreeJobAlert', url: 'https://www.freejobalert.com/feed/' },
 ];
@@ -25,7 +25,7 @@ const MAX_AGE_DAYS = 30; // ignore posts older than this
 // words are matched ignoring case, abbr must match exactly (so "je" in a normal word does not count)
 const RULES = {
   teaching: {
-    words: /yoga|teacher|lecturer|professor|faculty/i,
+    words: /yoga|teacher|instructor/i,
     abbr: /\b(TGT|PGT|PRT|TET|CTET)\b/,
   },
   engineering: {
@@ -33,14 +33,14 @@ const RULES = {
     abbr: /\b(JE|AE|AEE|GATE)\b/,
   },
   graduate: {
-    words: /graduate|any degree|civil services|upsc|ossc|opsc|osssc|ibps|bank|clerk/i,
-    abbr: /\b(CGL|SSC|SBI|PO|RRB)\b/,
+    words: /graduate|any degree|civil services|upsc|ossc|opsc|osssc|ibps|bank|clerk|probationary officer|management trainee|specialist officer|grade a/i,
+    abbr: /\b(CGL|SSC|SBI|PO|RRB|RBI|NABARD|SEBI|LIC|SIDBI)\b/,
   },
 };
 
-// 10th/12th-only jobs, and results/admit cards, are noise for a job alert
+// low-level jobs, and results/admit cards/schedules, are noise for a job alert
 const EXCLUDE =
-  /\b(10th|12th|8th|matric|ITI|result|admit card|answer key|cut[- ]?off|hall ticket|merit list|scorecard)\b/i;
+  /\b(10th|12th|8th|matric|ITI|group[- ]?d|constable|peon|driver|helper|anganwadi|MTS|result|admit card|answer key|cut[- ]?off|hall ticket|merit list|scorecard|schedule|calendar|time ?table|date sheet)\b/i;
 
 function classify(title) {
   if (EXCLUDE.test(title)) return null;
