@@ -76,7 +76,9 @@ async function main() {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
     throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_KEY');
   }
-  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   const parser = new Parser({
     timeout: 20000,
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; JobAlertBot/1.0)' },
@@ -90,21 +92,27 @@ async function main() {
   for (const src of SOURCES) {
     try {
       const feed = await parser.parseURL(src.url);
-      let kept = 0;
+      let kept = 0, tooOld = 0, noMatch = 0, closed = 0;
+      const sample = [];
+      const newest = feed.items.map((i) => i.isoDate || '').sort().pop() || 'unknown';
       for (const item of feed.items) {
         const url = item.link;
         const title = (item.title || '').trim();
         if (!url || !title) continue;
 
         const published = item.isoDate ? Date.parse(item.isoDate) : Date.now();
-        if (published < cutoff) continue;
+        if (published < cutoff) { tooOld++; continue; }
 
         const section = classify(title);
-        if (!section) continue;
+        if (!section) {
+          noMatch++;
+          if (sample.length < 3) sample.push(title);
+          continue;
+        }
 
         const body = item.contentSnippet || '';
         const lastDate = extractLastDate(`${title}. ${body}`);
-        if (lastDate && lastDate < today) continue; // already closed
+        if (lastDate && lastDate < today) { closed++; continue; } // already closed
 
         rows.set(url, {
           title,
@@ -117,6 +125,8 @@ async function main() {
         kept++;
       }
       console.log(`${src.name}: ${feed.items.length} posts read, ${kept} matched`);
+      console.log(`  newest post: ${newest} | too old: ${tooOld} | no section: ${noMatch} | closed: ${closed}`);
+      sample.forEach((t) => console.log(`  skipped: ${t}`));
     } catch (err) {
       failed++;
       console.error(`${src.name}: failed (${err.message})`);
@@ -146,7 +156,7 @@ async function main() {
 module.exports = { classify, difficulty, extractLastDate, extractVacancies };
 
 if (require.main === module) {
-  main().catch((err) => {
+  main().then(() => process.exit(0)).catch((err) => {
     console.error(err);
     process.exit(1);
   });
