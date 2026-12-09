@@ -40,7 +40,7 @@ const RULES = {
 
 // low-level jobs, and results/admit cards/schedules, are noise for a job alert
 const EXCLUDE =
-  /\b(10th|12th|8th|matric|ITI|group[- ]?d|constable|peon|driver|helper|anganwadi|MTS|result|admit card|answer key|cut[- ]?off|hall ticket|merit list|scorecard|schedule|calendar|time ?table|date sheet)\b/i;
+  /\b(10th|12th|8th|matric|ITI|group[- ]?d|constable|peon|driver|helper|anganwadi|MTS|result|admit card|answer key|cut[- ]?off|hall ticket|merit list|scorecard|schedule|calendar|time ?table|date sheet|pyqs?|previous year|syllabus|exam date|application status|city intimation|exam city|salary|strategy)\b/i;
 
 function classify(title) {
   if (EXCLUDE.test(title)) return null;
@@ -59,24 +59,38 @@ function difficulty(title) {
   return 'medium';
 }
 
-const MONTHS = {
-  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
-  july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
-};
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const monthNum = (s) => MON.indexOf(s.slice(0, 3).toLowerCase()) + 1;
+const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const KEY = '\\b(?:last date[^0-9]{0,40}|closing date|last day|deadline|apply online by|apply by|apply till|apply until|till|until|before|by)';
+const SEP = '[\\s:\\-–]*(?:on\\s+)?';
 
 function toIso(y, m, d) {
   y = +y; m = +m; d = +d;
-  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
-  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const t = new Date(Date.UTC(y, m - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null; // not a real date
+  return t.toISOString().slice(0, 10);
 }
 
-// looks for "last date: 30/11/2026" or "last date 30 November 2026"
-function extractLastDate(text) {
+// finds a closing date like "last date 30/11/2026", "apply online by November 25" or "till 5 Dec 2026"
+// if no year is written, ref (the post date) decides the year
+function extractLastDate(text, ref = new Date()) {
   let m = text.match(/last date[^0-9]{0,40}(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/i);
   if (m) return toIso(m[3], m[2], m[1]);
-  m = text.match(/last date[^0-9]{0,40}(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+(\d{4})/i);
-  if (m && MONTHS[m[2].toLowerCase()]) return toIso(m[3], MONTHS[m[2].toLowerCase()], m[1]);
-  return null;
+
+  const dayFirst = new RegExp(KEY + SEP + '(\\d{1,2})(?:st|nd|rd|th)?\\s+' + MONTH + '\\b(?:[,\\s]+(\\d{4}))?', 'i');
+  const monthFirst = new RegExp(KEY + SEP + MONTH + '\\s+(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?(?:[,\\s]+(\\d{4}))?', 'i');
+  let day, mon, year;
+  if ((m = text.match(dayFirst))) { day = m[1]; mon = m[2]; year = m[3]; }
+  else if ((m = text.match(monthFirst))) { mon = m[1]; day = m[2]; year = m[3]; }
+  else return null;
+
+  const month = monthNum(mon);
+  if (!year) {
+    year = ref.getFullYear();
+    if (Date.UTC(year, month - 1, +day) < ref.getTime() - 60 * 86400000) year += 1; // long past, so it means next year
+  }
+  return toIso(year, month, day);
 }
 
 function extractVacancies(text) {
@@ -125,7 +139,7 @@ async function main() {
         }
 
         const body = item.contentSnippet || '';
-        const lastDate = extractLastDate(`${title}. ${body}`);
+        const lastDate = extractLastDate(`${title}. ${body}`, new Date(published));
         if (lastDate && lastDate < today) { closed++; continue; } // already closed
 
         rows.set(url, {
