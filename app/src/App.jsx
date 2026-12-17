@@ -59,10 +59,13 @@ export default function App() {
     return () => { cancelled = true }
   }, [])
 
-  // hide jobs whose last date has passed
+  // hide jobs whose last date has passed; if no last date is known, hide after 30 days
   const open = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10)
-    return jobs.filter((j) => !j.last_date || j.last_date >= today)
+    const oldest = Date.now() - 30 * 86400000
+    return jobs.filter((j) =>
+      j.last_date ? j.last_date >= today : new Date(j.created_at).getTime() > oldest,
+    )
   }, [jobs])
 
   const counts = useMemo(() => {
